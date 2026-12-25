@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mera Translator</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef5f2;--card:#fff;--ink:#0c2b26;--a:#00695c;--b:#8a4b00}
+@media(prefers-color-scheme:dark){:root{--bg:#081816;--card:#112a26;--ink:#eefaf6;--a:#00796b;--b:#9a5800}}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:20px system-ui,sans-serif;max-width:520px;margin-inline:auto}
+h1{font-size:26px}
+button{width:100%;border:0;border-radius:16px;padding:22px;margin:8px 0;font:600 22px system-ui;color:#fff;background:var(--a)}
+button.boss{background:var(--b)}
+.box{background:var(--card);border-radius:12px;padding:14px;margin:10px 0;min-height:1.5em}
+#out{font-size:32px;line-height:1.6}
+</style></head><body>
+<h1>Mera Translator</h1>
+<button id="me">🎤 Main Hindi me bolun</button>
+<button id="boss" class="boss">🎤 تكلّم بالعربية (Boss)</button>
+<p id="status" aria-live="polite">Button dabakar bolein</p>
+<div class="box" id="heard" dir="auto"></div>
+<div class="box" id="out" dir="auto"></div>
+<button id="again">🔊 Dobara sunein</button>
+<script>
+const $=id=>document.getElementById(id);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let last=null,busy=false;
+function say(){
+  if(!last)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(last.text);
+  u.lang=last.lang;u.rate=.9;
+  speechSynthesis.speak(u);
+}
+function chunks(t){
+  const out=[''];
+  for(const w of t.split(/\s+/)){
+    if((out[out.length-1]+' '+w).length>150)out.push('');
+    out[out.length-1]=(out[out.length-1]+' '+w).trim();
+  }
+  return out;
+}
+async function translate(t,from,to){
+  let r='';
+  for(const c of chunks(t)){
+    const res=await fetch('https://api.mymemory.translated.net/get?q='+encodeURIComponent(c)+'&langpair='+from+'|'+to);
+    const d=await res.json();
+    if(Number(d.responseStatus)!==200)throw new Error(d.responseDetails);
+    r+=d.responseData.translatedText+' ';
+  }
+  return r.trim();
+}
+function listen(listenLang,from,to,speakLang){
+  if(!SR){$('status').textContent='Ye page Google Chrome me kholein.';return}
+  if(busy)return;
+  busy=true;speechSynthesis.cancel();
+  const rec=new SR();
+  rec.lang=listenLang;
+  $('status').textContent='Sun raha hoon... boliye';
+  rec.onresult=async e=>{
+    const t=e.results[0][0].transcript;
+    $('heard').textContent=t;$('out').textContent='';last=null;
+    $('status').textContent='Translate ho raha hai...';
+    try{
+      const x=await translate(t,from,to);
+      $('out').textContent=x;last={text:x,lang:speakLang};say();
+      $('status').textContent='Ho gaya';
+    }catch(err){$('status').textContent='Translate nahi hua. Internet check karein ya baad me try karein.'}
+  };
+  rec.onerror=e=>{$('status').textContent=e.error==='not-allowed'?'Mic ki permission Allow karein.':'Awaaz nahi aayi, dobara dabayein.'};
+  rec.onend=()=>{busy=false;if($('status').textContent.startsWith('Sun'))$('status').textContent='Dobara dabakar bolein'};
+  rec.start();
+}
+$('me').onclick=()=>listen('hi-IN','hi','ar','ar-SA');
+$('boss').onclick=()=>listen('ar-SA','ar','hi','hi-IN');
+$('again').onclick=say;
+</script></body></html>
